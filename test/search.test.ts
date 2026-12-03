@@ -1,7 +1,7 @@
 // Run with: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SETTINGS, loosenings, matchGroup, nuclearCloses, pageCategory, searchRoute, upgradeToV3 } from "../src/core.ts";
+import { DEFAULT_SETTINGS, loosenings, matchGroup, nuclearCloses, pageCategory, searchRoute, upgradeToV3, upgradeToV4 } from "../src/core.ts";
 import type { Group, Settings } from "../src/core.ts";
 
 const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o));
@@ -17,6 +17,7 @@ function v2(): Settings {
   for (const g of s.groups) {
     delete g.searchOnly;
     if (g.id === "reddit") g.dailyMin = 45;
+    if (g.id === "video") g.dailyMin = 90;
   }
   return s;
 }
@@ -105,11 +106,39 @@ test("a watch page's category comes from its player data", () => {
   assert.equal(pageCategory(`{"videoId":"abcdefghijk"}`, "abcdefghijk"), null);
 });
 
-test("the upgrade moves a stock install onto the new rules", () => {
+test("the upgrades move a stock install onto the new rules", () => {
   const s = v2();
   upgradeToV3(s);
   assert.equal(s.version, 3);
+  upgradeToV4(s);
+  assert.equal(s.version, 4);
   assert.deepEqual(s.groups, DEFAULT_SETTINGS.groups, "ends up the same as a fresh install");
+});
+
+test("version 4 gives YouTube's group 30 minutes a day, and only ever lowers it", () => {
+  const s = v2();
+  upgradeToV3(s);
+  const yt = s.groups.find((g) => g.id === "video")!;
+  yt.sessionMin = 45;
+  upgradeToV4(s);
+  assert.equal(yt.dailyMin, 30);
+  assert.equal(yt.sessionMin, 30, "a session can't be longer than the day");
+  assert.equal(matchGroup("https://www.tiktok.com/", s)?.dailyMin, 30, "TikTok shares the group");
+  assert.equal(s.groups.find((g) => g.id === "x")!.dailyMin, 45, "other groups keep theirs");
+  const t = v2();
+  upgradeToV3(t);
+  const tight = t.groups.find((g) => g.id === "video")!;
+  tight.dailyMin = 20;
+  tight.sessionMin = 10;
+  upgradeToV4(t);
+  assert.equal(tight.dailyMin, 20);
+  assert.equal(tight.sessionMin, 10);
+});
+
+test("YouTube stays search only until a session is asked for; Reddit doesn't", () => {
+  assert.equal(searchRoute("https://www.youtube.com/", video)?.searchFirst, true);
+  assert.equal(searchRoute("https://www.youtube.com/watch?v=abc", video)?.searchFirst, true);
+  assert.equal(searchRoute("https://www.reddit.com/", reddit)?.searchFirst, false);
 });
 
 test("the upgrade splits Reddit out of a shared group, and that group keeps its limits", () => {

@@ -58,7 +58,8 @@ test("away from the site for longer than the grace period ends it early, as befo
 });
 
 test("a session that ran out before the worker noticed still starts its cooldown", () => {
-  const video = S.groups.find((g) => g.id === "video")!;
+  // With time left after this session, so it ends in a cooldown rather than done for the day.
+  const video = { ...S.groups.find((g) => g.id === "video")!, dailyMin: 90 };
   const g = freshGroupState();
   startSession(video, g, T0, 30);
   g.session!.lastSeen = T0 + 29.5 * MIN;

@@ -5,7 +5,7 @@ import {
   clampSession,
   BORROW, BORROW_PHRASE, canBorrow, borrow, budgetMs, requestChange, pendingStatus, normalize, cooldownUntil,
   AGENT, makeAgentProblem, agentText, checkAgentAnswer, agentPassUrl, inTabGroup, nuclearOn, startNuclear, nuclearCloses, pageCategory,
-  settle, searchRoute, upgradeToV3,
+  settle, searchRoute, upgradeToV3, upgradeToV4,
 } from "./core.ts";
 import type { AgentProblem, GateInfo, Group, GroupState, Pending, PendingView, Settings, State, Summary, SummaryRow } from "./core.ts";
 import type { Message, Replies } from "./messages.ts";
@@ -72,6 +72,10 @@ async function migrate() {
   // A looser request made before this goes stale by itself, because the rules it was based on changed.
   if (settings.version < 3) {
     upgradeToV3(settings);
+    await chrome.storage.local.set({ settings });
+  }
+  if (settings.version < 4) {
+    upgradeToV4(settings);
     await chrome.storage.local.set({ settings });
   }
 }
@@ -201,8 +205,9 @@ async function check(tabId: number, url: string | undefined, passive = false) {
     const g = live(st, group, s, now);
     const stat = status(group, g, now);
     if (stat === "active") { g.session!.lastSeen = now; return "open"; }
-    // When a cooldown ends, a tab being read stays as it is. Starting a session is for an actual visit.
-    if (route && (stat !== "ready" || passive)) return "search";
+    // When a cooldown ends, a tab being read stays as it is. Starting a session is for an actual visit, and
+    // on YouTube only for one asked for from the search page.
+    if (route && (stat !== "ready" || passive || route.searchFirst)) return "search";
     if (stat === "ready" && !group.confirm) { startSession(group, g, now, group.sessionMin); armEnd(group.id, g); return "open"; }
     g.attempts += 1;
     return "gate";
@@ -411,7 +416,8 @@ async function handle(msg: Message, sender: chrome.runtime.MessageSender): Promi
         let until = stat === "cooldown" ? cooldownUntil(match, g) : stat === "exhausted" ? nextResetAt(now, settings.resetHour) : 0;
         if (nuclear) until = Math.max(until, st.nuclearUntil);
         // A page that's being redirected shows the search page too, so it doesn't appear for a moment first.
-        return { groupId: match.id, name: route.name, home: route.home, action: route.action, param: route.param, atHome: route.atHome || !!route.redirect, until, nuclear };
+        const left = stat === "ready" ? remainingMs(match, g, now) : 0;
+        return { groupId: match.id, name: route.name, home: route.home, action: route.action, param: route.param, atHome: route.atHome || !!route.redirect, until, left, nuclear, searchFirst: route.searchFirst };
       });
     }
     // Search-only mode skips the gate, and this is the way back to it for borrowing time.

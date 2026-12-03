@@ -43,7 +43,8 @@ test("moving a site to a group that's as strict or stricter saves right away", (
   // Instagram comes before Facebook and has the same limits: merging them shares one budget.
   n.groups.find((g) => g.id === "instagram")!.sites.push("facebook.com");
   assert.deepEqual(loosenings(s, n), []);
-  // X is stricter than the video group on every limit.
+  // X is stricter on every limit than a video group with 90 minutes a day.
+  s.groups.find((g) => g.id === "video")!.dailyMin = 90;
   const m = clone(s);
   m.groups.find((g) => g.id === "x")!.sites.push("tiktok.com");
   assert.deepEqual(loosenings(s, m), []);

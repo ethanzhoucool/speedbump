@@ -3,7 +3,7 @@
 // attribute set here. The search page is drawn here too, so it keeps working whatever the site changes.
 // This is a classic content script, so it can't import; SearchInfo mirrors messages.ts.
 (() => {
-  interface SearchInfo { groupId: string; name: string; home: string; action: string; param: string; atHome: boolean; until: number; nuclear: boolean }
+  interface SearchInfo { groupId: string; name: string; home: string; action: string; param: string; atHome: boolean; until: number; left: number; nuclear: boolean; searchFirst: boolean }
 
   const html = document.documentElement;
   let host: HTMLDivElement | null = null;
@@ -33,9 +33,13 @@
     .pill a:hover, .pill button:hover { background:rgb(255 255 255 / .16); }`;
 
   const at = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  // YouTube stays search only with time left, and the button is how a session gets asked for.
+  const asks = (info: SearchInfo) => info.searchFirst && !info.until && info.left > 0;
   const backText = (info: SearchInfo) =>
     info.nuclear ? `Nuclear mode until ${at(info.until)}. Gaming videos close.`
-    : info.until ? `Full site back at ${at(info.until)}.` : "Your time is back for the next page you open.";
+    : info.until ? `Full site back at ${at(info.until)}.`
+    : asks(info) ? `${Math.floor(info.left / 60000)} min of the full site left today.`
+    : "Your time is back for the next page you open.";
 
   function mount(info: SearchInfo) {
     host = document.createElement("div");
@@ -49,12 +53,12 @@
           <button class="go">Search</button>
         </form>
         <p class="back">${backText(info)}</p>
-        ${info.nuclear ? "" : `<button class="more" data-more>Need more time?</button>`}
+        ${info.nuclear ? "" : `<button class="more" data-more>${asks(info) ? `Use the full site` : "Need more time?"}</button>`}
       </div>` : `
       <div class="pill" title="${backText(info)}">
         <span>Search only</span>
         <a href="${info.home}">New search</a>
-        ${info.nuclear ? "" : `<button data-more>More time</button>`}
+        ${info.nuclear ? "" : `<button data-more>${asks(info) ? "Full site" : "More time"}</button>`}
       </div>`}`;
     // Nuclear mode closes the gate, so there's no asking for more time while it lasts.
     root.querySelector("[data-more]")?.addEventListener("click", () => chrome.runtime.sendMessage({ type: "openGate", groupId: info.groupId }));

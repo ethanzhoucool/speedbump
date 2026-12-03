@@ -24,7 +24,9 @@ export type Message =
 export interface PillInfo { groupId: string; name: string; end: number; intent: string }
 
 // strip.ts is a classic content script and keeps its own copy of this shape.
-export interface SearchInfo { groupId: string; name: string; home: string; action: string; param: string; atHome: boolean; until: number; nuclear: boolean }
+// `until` is when the full site is back, or 0 if it's ready now. `left` is how much of the full site is left
+// today (ms), which `searchFirst` sites show, since they stay search only until a session is asked for.
+export interface SearchInfo { groupId: string; name: string; home: string; action: string; param: string; atHome: boolean; until: number; left: number; nuclear: boolean; searchFirst: boolean }
 
 export interface Ok { ok: boolean; error?: string }
 

@@ -49,6 +49,7 @@ export interface Group {
   cooldownMin: number;
   enabled: boolean;
   // Out of time, sites with a SEARCH_SITES entry stay open with only search left. Others still get the gate.
+  // YouTube stays search only even with time left, until a session is asked for.
   searchOnly?: boolean;
 }
 
@@ -168,7 +169,7 @@ export interface Summary {
 
 // A starting point anyone can edit. Settings are stored in chrome.storage after the first run.
 export const DEFAULT_SETTINGS: Settings = {
-  version: 3,
+  version: 4,
   resetHour: 0,
   basePauseSec: 5,
   pauseStepSec: 5,
@@ -182,7 +183,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: "instagram", name: "Instagram", sites: ["instagram.com"], confirm: true, sessionMin: 15, dailyMin: 45, cooldownMin: 15, enabled: true },
     { id: "facebook", name: "Facebook", sites: ["facebook.com"], confirm: true, sessionMin: 15, dailyMin: 45, cooldownMin: 15, enabled: true },
     { id: "reddit", name: "Reddit", sites: ["reddit.com"], confirm: true, sessionMin: 15, dailyMin: 15, cooldownMin: 15, enabled: true, searchOnly: true },
-    { id: "video", name: "YouTube and TikTok", sites: ["youtube.com", "tiktok.com"], confirm: false, sessionMin: 30, dailyMin: 90, cooldownMin: 15, enabled: true, searchOnly: true },
+    { id: "video", name: "YouTube and TikTok", sites: ["youtube.com", "tiktok.com"], confirm: false, sessionMin: 30, dailyMin: 30, cooldownMin: 15, enabled: true, searchOnly: true },
   ],
 };
 
@@ -210,6 +211,19 @@ export function upgradeToV3(settings: Settings): void {
   reddit.dailyMin = Math.min(reddit.dailyMin, 15);
   reddit.sessionMin = Math.min(reddit.sessionMin, 15);
   settings.version = 3;
+}
+
+// Version 4 keeps YouTube search only until a session is asked for, and gives the full site 30 minutes a day.
+// It only lowers limits, so it needs no lock. Whatever shares YouTube's group (TikTok, by default) gets the same.
+export const YOUTUBE_DAILY_MIN = 30;
+
+export function upgradeToV4(settings: Settings): void {
+  for (const g of settings.groups) {
+    if (!g.sites.some((s) => onDomain(s, "youtube.com"))) continue;
+    g.dailyMin = Math.min(g.dailyMin, YOUTUBE_DAILY_MIN);
+    g.sessionMin = Math.min(g.sessionMin, g.dailyMin);
+  }
+  settings.version = 4;
 }
 
 const formatDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -273,8 +287,9 @@ export function matchGroup(url: string, settings: Settings): Group | null {
 // What's left of a site in search-only mode. `hosts` maps each hostname to the origin it belongs on, and
 // `open` lists the paths that stay reachable. Every other path goes back to the search page, so feeds,
 // channels and subreddits are gone by URL, whatever a site does to its page layout.
-// `nuclear` keeps the site for search during nuclear mode instead of closing it.
-interface SearchSite { name: string; hosts: Record<string, string>; action: string; param: string; open: RegExp[]; nuclear?: boolean }
+// `nuclear` keeps the site for search during nuclear mode instead of closing it. `searchFirst` keeps it search
+// only even with time left: a session only starts when it's asked for.
+interface SearchSite { name: string; hosts: Record<string, string>; action: string; param: string; open: RegExp[]; nuclear?: boolean; searchFirst?: boolean }
 
 const YOUTUBE = "https://www.youtube.com";
 const REDDIT = "https://www.reddit.com";
@@ -287,6 +302,7 @@ const SEARCH_SITES: SearchSite[] = [
     // Videos have to play or search is no use. Links in a description go through /redirect.
     open: [/^\/(results|watch|redirect)\/?$/],
     nuclear: true,
+    searchFirst: true,
   },
   {
     name: "Reddit",
@@ -308,6 +324,8 @@ export interface SearchRoute {
   redirect: string | null;
   // Stays for search during nuclear mode instead of closing.
   nuclear: boolean;
+  // Stays search only with time left, until a session is asked for.
+  searchFirst: boolean;
 }
 
 export function searchRoute(url: string, group: Group): SearchRoute | null {
@@ -320,7 +338,7 @@ export function searchRoute(url: string, group: Group): SearchRoute | null {
   const atHome = path === "/";
   const open = atHome || site.open.some((r) => r.test(path));
   const redirect = !open ? `${origin}/` : new URL(url).origin === origin ? null : origin + p.rest;
-  return { name: site.name, home: `${origin}/`, action: origin + site.action, param: site.param, atHome, redirect, nuclear: !!site.nuclear };
+  return { name: site.name, home: `${origin}/`, action: origin + site.action, param: site.param, atHome, redirect, nuclear: !!site.nuclear, searchFirst: !!site.searchFirst };
 }
 
 export interface TabLike { id?: number; url?: string; active?: boolean; status?: string }
