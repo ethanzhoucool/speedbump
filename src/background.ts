@@ -1,7 +1,7 @@
 import {
   DEFAULT_SETTINGS, CHALLENGE, MIN, matchGroup, emptyState, gs, rollover, status, startSession, endSession,
   tabsWithoutSession,
-  remainingMs, usedMs, sessionsLeft, pauseSeconds, lengthOptions, nextResetAt, loosenings,
+  remainingMs, usedMs, sessionsLeft, pauseSeconds, sessionLength, nextResetAt, loosenings,
   clampSession,
   BORROW, BORROW_PHRASE, canBorrow, borrow, budgetMs, requestChange, pendingStatus, normalize, cooldownUntil,
   AGENT, makeAgentProblem, agentText, checkAgentAnswer, agentPassUrl, inTabGroup, nuclearOn, startNuclear, nuclearCloses, pageCategory,
@@ -379,7 +379,7 @@ async function handle(msg: Message, sender: chrome.runtime.MessageSender): Promi
         return {
           group, now, status: status(group, g, now), usedMs: usedMs(g, now), remainingMs: remainingMs(group, g, now),
           sessionsLeft: sessionsLeft(group, g, now), cooldownUntil: cooldownUntil(group, g), attempts: g.attempts,
-          dismissed: g.dismissed, pauseSec: pauseSeconds(settings, g.fullSessions), options: lengthOptions(group, g, now),
+          dismissed: g.dismissed, pauseSec: pauseSeconds(settings, g.fullSessions), minutes: sessionLength(group, g, now),
           resetAt: nextResetAt(now, settings.resetHour), replacement: settings.replacement,
           budgetMs: budgetMs(group, g), penaltyMs: g.penaltyMs || 0, borrowedMs: g.borrowedMs || 0,
           canBorrow: canBorrow(group, g, now), borrow: { ...BORROW, phrase: BORROW_PHRASE },
@@ -389,7 +389,8 @@ async function handle(msg: Message, sender: chrome.runtime.MessageSender): Promi
       if (!group) return { ok: false };
       return withState((_s, st, now) => {
         const g = live(st, group, settings, now);
-        const ok = startSession(group, g, now, msg.minutes, msg.intent || "");
+        // Always the full length. startSession caps it at what's left of today.
+        const ok = startSession(group, g, now, group.sessionMin, msg.intent || "");
         if (ok) armEnd(group.id, g);
         return { ok };
       }).finally(updateBadge);

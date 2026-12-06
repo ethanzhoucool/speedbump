@@ -128,7 +128,8 @@ export interface GateInfo {
   attempts: number;
   dismissed: number;
   pauseSec: number;
-  options: number[];
+  // How long a session started now runs: the group's length, or what's left of today if that's less.
+  minutes: number;
   resetAt: number;
   replacement: Settings["replacement"];
   budgetMs: number;
@@ -438,11 +439,9 @@ export function pauseSeconds(settings: Settings, fullSessions: number): number {
   return Math.min(settings.maxPauseSec, settings.basePauseSec + settings.pauseStepSec * Math.max(0, fullSessions));
 }
 
-export function lengthOptions(group: Group, g: GroupState, now: number): number[] {
-  const capMin = Math.min(group.sessionMin, Math.floor(remainingMs(group, g, now) / MIN));
-  const opts = [5, 10, 15, 30, 60, 120].filter((m) => m < capMin);
-  if (capMin > 0) opts.push(capMin);
-  return opts.slice(-4);
+// There's no choosing a shorter session: picking a length is one more thing to bargain over.
+export function sessionLength(group: Group, g: GroupState, now: number): number {
+  return Math.max(0, Math.min(group.sessionMin, Math.floor(remainingMs(group, g, now) / MIN)));
 }
 
 export function startSession(group: Group, g: GroupState, now: number, minutes: number, intent = ""): boolean {

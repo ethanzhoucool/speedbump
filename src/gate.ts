@@ -124,40 +124,29 @@ function renderPause(info: GateInfo) {
 // Step 2: pick a length and, optionally, say what you're there for.
 function renderSetup(info: GateInfo, afterPause = false) {
   clearTimers();
-  let chosen = info.options[info.options.length - 1];
   app.innerHTML = `
     ${sitePill()}
     <div>
       <h1>${afterPause ? "Okay. Keep it short." : `Start a ${esc(info.group.name)} session`}</h1>
-      <p class="lede">The session ends when time's up, when you end it, or after 2 minutes away from the site. Then a ${info.group.cooldownMin} min cooldown.</p>
+      <p class="lede">It's ${info.minutes} min. It ends when time's up, when you end it, or after 2 minutes away from the site. Then a ${info.group.cooldownMin} min cooldown.</p>
     </div>
     <div class="setup">
-      <div>
-        <label>How long?</label>
-        <div class="seg" role="group">${info.options.map((m) => `<button type="button" data-m="${m}" aria-pressed="${m === chosen}">${m} min</button>`).join("")}</div>
-      </div>
       <div>
         <label for="intent">What are you here to do?</label>
         <input type="text" id="intent" maxlength="80" placeholder="Reply to one message" autocomplete="off">
         <p class="hint">Optional. It sits in the corner of the page while you browse.</p>
       </div>
-      <button class="btn btn-primary" id="start">Start ${chosen} min</button>
+      <button class="btn btn-primary" id="start">Start ${info.minutes} min</button>
     </div>
     <div class="actions">${leaveButtons(info, false)}</div>
     ${stats(info)}`;
   wireLeave(info);
   const start = $<HTMLButtonElement>("start");
-  const segs = app.querySelectorAll<HTMLButtonElement>(".seg button");
-  segs.forEach((b) => b.addEventListener("click", () => {
-    chosen = Number(b.dataset.m);
-    segs.forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    start.textContent = `Start ${chosen} min`;
-  }));
   const intent = $<HTMLInputElement>("intent");
   intent.addEventListener("keydown", (e) => { if (e.key === "Enter") start.click(); });
   start.addEventListener("click", async () => {
     start.disabled = true;
-    const res = await send({ type: "start", minutes: chosen, intent: intent.value.trim() });
+    const res = await send({ type: "start", intent: intent.value.trim() });
     if (res?.ok) location.replace(target);
     else load();
   });

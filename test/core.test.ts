@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_SETTINGS as S, MIN, matchGroup, isAllowed, freshGroupState, status, startSession, endSession,
-  remainingMs, sessionsLeft, pauseSeconds, lengthOptions, emptyState, gs, rollover, loosenings,
+  remainingMs, sessionsLeft, pauseSeconds, sessionLength, emptyState, gs, rollover, loosenings,
   canBorrow, borrow, requestChange, pendingStatus, HOUR, normalize, cooldownUntil,
   makeAgentProblem, agentAnswer, checkAgentAnswer, agentText, agentPassUrl, inTabGroup,
   NUCLEAR, nuclearOn, startNuclear,
@@ -63,7 +63,7 @@ test("session is capped by session length and remaining budget", () => {
   g.usedMs = 40 * MIN;
   startSession(x, g, T0, 15);
   assert.equal(g.session!.end - g.session!.start, 5 * MIN);
-  assert.deepEqual(lengthOptions(x, freshGroupState(), T0), [5, 10, 15]);
+  assert.equal(sessionLength(x, freshGroupState(), T0), 15, "a session is the group's full length");
 });
 
 test("pause grows only with sessions that used all their time", () => {

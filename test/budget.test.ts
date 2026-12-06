@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_SETTINGS as S, MIN, HOUR, freshGroupState, status, startSession, endSession, remainingMs, sessionsLeft, lengthOptions, canBorrow,
+  DEFAULT_SETTINGS as S, MIN, HOUR, freshGroupState, status, startSession, endSession, remainingMs, sessionsLeft, sessionLength, canBorrow,
 } from "../src/core.ts";
 
 const x = S.groups.find((g) => g.id === "x")!;
@@ -18,7 +18,7 @@ test("less than a minute left counts as done for the day", () => {
   assert.equal(remainingMs(x, g, now), 0);
   assert.equal(status(x, g, now), "exhausted");
   assert.equal(sessionsLeft(x, g, now), 0);
-  assert.deepEqual(lengthOptions(x, g, now), []);
+  assert.equal(sessionLength(x, g, now), 0);
   assert.equal(startSession(x, g, now, 15), false);
   assert.ok(canBorrow(x, g, now), "borrowing still works from the done-for-today screen");
 });
@@ -27,7 +27,7 @@ test("a full minute left is still one short session", () => {
   const g = freshGroupState();
   g.usedMs = 44 * MIN;
   assert.equal(status(x, g, T0), "ready");
-  assert.deepEqual(lengthOptions(x, g, T0), [1]);
+  assert.equal(sessionLength(x, g, T0), 1, "the session is only what's left");
   assert.ok(startSession(x, g, T0, 1));
   assert.equal(g.session!.end - g.session!.start, MIN);
 });

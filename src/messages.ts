@@ -3,7 +3,7 @@ import type { GateInfo, PendingView, Settings, Summary } from "./core.ts";
 
 export type Message =
   | { type: "gateInfo"; groupId: string }
-  | { type: "start"; groupId: string; minutes: number; intent?: string }
+  | { type: "start"; groupId: string; intent?: string }
   | { type: "dismiss"; groupId: string; replacementUrl?: string }
   | { type: "end"; groupId: string }
   | { type: "pill" }
