@@ -5,7 +5,7 @@ import {
   clampSession,
   BORROW, BORROW_PHRASE, canBorrow, borrow, budgetMs, requestChange, pendingStatus, normalize, cooldownUntil,
   AGENT, makeAgentProblem, agentText, checkAgentAnswer, agentPassUrl, inTabGroup, nuclearOn, startNuclear, nuclearCloses, pageCategory,
-  settle, searchRoute, upgradeToV3, upgradeToV4,
+  settle, searchRoute, upgradeToV3, upgradeToV5,
 } from "./core.ts";
 import type { AgentProblem, GateInfo, Group, GroupState, Pending, PendingView, Settings, State, Summary, SummaryRow } from "./core.ts";
 import type { Message, Replies } from "./messages.ts";
@@ -74,8 +74,8 @@ async function migrate() {
     upgradeToV3(settings);
     await chrome.storage.local.set({ settings });
   }
-  if (settings.version < 4) {
-    upgradeToV4(settings);
+  if (settings.version < 5) {
+    upgradeToV5(settings);
     await chrome.storage.local.set({ settings });
   }
 }

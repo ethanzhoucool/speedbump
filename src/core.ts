@@ -170,7 +170,7 @@ export interface Summary {
 
 // A starting point anyone can edit. Settings are stored in chrome.storage after the first run.
 export const DEFAULT_SETTINGS: Settings = {
-  version: 4,
+  version: 5,
   resetHour: 0,
   basePauseSec: 5,
   pauseStepSec: 5,
@@ -184,7 +184,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: "instagram", name: "Instagram", sites: ["instagram.com"], confirm: true, sessionMin: 15, dailyMin: 45, cooldownMin: 15, enabled: true },
     { id: "facebook", name: "Facebook", sites: ["facebook.com"], confirm: true, sessionMin: 15, dailyMin: 45, cooldownMin: 15, enabled: true },
     { id: "reddit", name: "Reddit", sites: ["reddit.com"], confirm: true, sessionMin: 15, dailyMin: 15, cooldownMin: 15, enabled: true, searchOnly: true },
-    { id: "video", name: "YouTube and TikTok", sites: ["youtube.com", "tiktok.com"], confirm: false, sessionMin: 30, dailyMin: 30, cooldownMin: 15, enabled: true, searchOnly: true },
+    { id: "video", name: "YouTube and TikTok", sites: ["youtube.com", "tiktok.com"], confirm: false, sessionMin: 15, dailyMin: 15, cooldownMin: 15, enabled: true, searchOnly: true },
   ],
 };
 
@@ -214,17 +214,18 @@ export function upgradeToV3(settings: Settings): void {
   settings.version = 3;
 }
 
-// Version 4 keeps YouTube search only until a session is asked for, and gives the full site 30 minutes a day.
-// It only lowers limits, so it needs no lock. Whatever shares YouTube's group (TikTok, by default) gets the same.
-export const YOUTUBE_DAILY_MIN = 30;
+// Versions 4 and 5 keep YouTube search only until a session is asked for, and cut the full site to 30, then 15
+// minutes a day. It only lowers limits, so it needs no lock, and it does the same from either version. Whatever
+// shares YouTube's group (TikTok, by default) gets the same.
+export const YOUTUBE_DAILY_MIN = 15;
 
-export function upgradeToV4(settings: Settings): void {
+export function upgradeToV5(settings: Settings): void {
   for (const g of settings.groups) {
     if (!g.sites.some((s) => onDomain(s, "youtube.com"))) continue;
     g.dailyMin = Math.min(g.dailyMin, YOUTUBE_DAILY_MIN);
     g.sessionMin = Math.min(g.sessionMin, g.dailyMin);
   }
-  settings.version = 4;
+  settings.version = 5;
 }
 
 const formatDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
