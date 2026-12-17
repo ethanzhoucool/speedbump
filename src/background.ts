@@ -5,7 +5,7 @@ import {
   clampSession,
   BORROW, BORROW_PHRASE, canBorrow, borrow, budgetMs, requestChange, pendingStatus, normalize, cooldownUntil,
   AGENT, makeAgentProblem, agentText, checkAgentAnswer, agentPassUrl, inTabGroup, nuclearOn, startNuclear, nuclearCloses, pageCategory,
-  settle, searchRoute, upgradeToV3, upgradeToV5,
+  settle, searchRoute, opensSecondTab, upgradeToV3, upgradeToV5,
 } from "./core.ts";
 import type { AgentProblem, GateInfo, Group, GroupState, Pending, PendingView, Settings, State, Summary, SummaryRow } from "./core.ts";
 import type { Message, Replies } from "./messages.ts";
@@ -231,6 +231,20 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (tab?.url) check(tabId, tab.url);
 });
+// YouTube plays one video at a time (see opensSecondTab). A tab it opens to more of itself closes, and the page
+// it came from offers to play the video there instead. Claude in Chrome's tabs and agent passes are left alone.
+chrome.webNavigation.onCreatedNavigationTarget.addListener(async ({ sourceTabId, tabId, url }) => {
+  const source = await chrome.tabs.get(sourceTabId).catch(() => null);
+  const group = source?.url ? opensSecondTab(source.url, url, await loadSettings()) : null;
+  if (!group || await agentAllowed(sourceTabId, group.id)) return;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab) return;
+  // Shift-click puts it in a window of its own, which goes with it.
+  const alone = (await chrome.tabs.query({ windowId: tab.windowId })).length === 1;
+  await (alone ? chrome.windows.remove(tab.windowId) : chrome.tabs.remove(tabId)).catch(() => {});
+  chrome.tabs.sendMessage(sourceTabId, { type: "oneTab", url }).catch(() => {});
+});
+
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   recent.delete(tabId);
   sentHome.delete(tabId);

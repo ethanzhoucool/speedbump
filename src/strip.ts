@@ -1,6 +1,7 @@
 // Search-only mode: a site that's out of time stays open with only search left. The service worker decides
 // when and sends away any URL that isn't part of it. strip.css hides the rest of the page, keyed on the
 // attribute set here. The search page is drawn here too, so it keeps working whatever the site changes.
+// It also says why a video opened in a new tab closed, since YouTube plays one at a time.
 // This is a classic content script, so it can't import; SearchInfo mirrors messages.ts.
 (() => {
   interface SearchInfo { groupId: string; name: string; home: string; action: string; param: string; atHome: boolean; until: number; left: number; nuclear: boolean; searchFirst: boolean }
@@ -118,6 +119,26 @@
     }, 500);
   }, true);
 
-  chrome.runtime.onMessage.addListener((m: { type?: string }) => { if (m?.type === "searchOnlyChanged") refresh(); });
+  // The worker closed a tab this page opened to another video (opensSecondTab in core.ts). This says why, and
+  // offers to play the video here instead.
+  let note: HTMLDivElement | null = null;
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  function oneTab(url: string) {
+    if (!/^https:\/\//.test(url)) return;
+    note?.remove();
+    clearTimeout(noteTimer);
+    note = document.createElement("div");
+    note.style.cssText = "all:initial;position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;";
+    const root = note.attachShadow({ mode: "closed" });
+    root.innerHTML = `<style>${STYLE}</style><div class="pill" role="status"><span>One video at a time.</span><button>Watch it now</button></div>`;
+    root.querySelector("button")!.addEventListener("click", () => location.assign(url));
+    html.appendChild(note);
+    noteTimer = setTimeout(() => { note?.remove(); note = null; }, 6000);
+  }
+
+  chrome.runtime.onMessage.addListener((m: { type?: string; url?: string }) => {
+    if (m?.type === "searchOnlyChanged") refresh();
+    else if (m?.type === "oneTab" && m.url) oneTab(m.url);
+  });
   refresh();
 })();

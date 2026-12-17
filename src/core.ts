@@ -290,8 +290,9 @@ export function matchGroup(url: string, settings: Settings): Group | null {
 // `open` lists the paths that stay reachable. Every other path goes back to the search page, so feeds,
 // channels and subreddits are gone by URL, whatever a site does to its page layout.
 // `nuclear` keeps the site for search during nuclear mode instead of closing it. `searchFirst` keeps it search
-// only even with time left: a session only starts when it's asked for.
-interface SearchSite { name: string; hosts: Record<string, string>; action: string; param: string; open: RegExp[]; nuclear?: boolean; searchFirst?: boolean }
+// only even with time left: a session only starts when it's asked for. `oneTab` keeps the site from opening more
+// of itself in new tabs (see opensSecondTab).
+interface SearchSite { name: string; hosts: Record<string, string>; action: string; param: string; open: RegExp[]; nuclear?: boolean; searchFirst?: boolean; oneTab?: boolean }
 
 const YOUTUBE = "https://www.youtube.com";
 const REDDIT = "https://www.reddit.com";
@@ -305,6 +306,7 @@ const SEARCH_SITES: SearchSite[] = [
     open: [/^\/(results|watch|redirect)\/?$/],
     nuclear: true,
     searchFirst: true,
+    oneTab: true,
   },
   {
     name: "Reddit",
@@ -328,6 +330,8 @@ export interface SearchRoute {
   nuclear: boolean;
   // Stays search only with time left, until a session is asked for.
   searchFirst: boolean;
+  // Can't open more of itself in new tabs.
+  oneTab: boolean;
 }
 
 export function searchRoute(url: string, group: Group): SearchRoute | null {
@@ -340,7 +344,19 @@ export function searchRoute(url: string, group: Group): SearchRoute | null {
   const atHome = path === "/";
   const open = atHome || site.open.some((r) => r.test(path));
   const redirect = !open ? `${origin}/` : new URL(url).origin === origin ? null : origin + p.rest;
-  return { name: site.name, home: `${origin}/`, action: origin + site.action, param: site.param, atHome, redirect, nuclear: !!site.nuclear, searchFirst: !!site.searchFirst };
+  return { name: site.name, home: `${origin}/`, action: origin + site.action, param: site.param, atHome, redirect, nuclear: !!site.nuclear, searchFirst: !!site.searchFirst, oneTab: !!site.oneTab };
+}
+
+// YouTube plays one video at a time. Videos stay playable in search-only mode, so without this a session could
+// go on opening recommendations in background tabs, end, and leave them all to watch for free. So a tab YouTube
+// opens to more of YouTube (a Cmd-click, a middle-click, "Open link in new tab") has to close. Links out of
+// YouTube, including the /redirect ones in descriptions, still open. Returns the group whose rule it is.
+export function opensSecondTab(from: string, to: string, settings: Settings): Group | null {
+  const group = matchGroup(from, settings);
+  const source = group && searchRoute(from, group);
+  if (!group || !source?.oneTab || matchGroup(to, settings) !== group) return null;
+  const target = searchRoute(to, group);
+  return target?.name === source.name && new URL(to).pathname !== "/redirect" ? group : null;
 }
 
 export interface TabLike { id?: number; url?: string; active?: boolean; status?: string }

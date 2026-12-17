@@ -1,7 +1,7 @@
 // Run with: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SETTINGS, loosenings, matchGroup, nuclearCloses, pageCategory, searchRoute, upgradeToV3, upgradeToV5 } from "../src/core.ts";
+import { DEFAULT_SETTINGS, loosenings, matchGroup, nuclearCloses, opensSecondTab, pageCategory, searchRoute, upgradeToV3, upgradeToV5 } from "../src/core.ts";
 import type { Group, Settings } from "../src/core.ts";
 
 const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o));
@@ -216,4 +216,23 @@ test("moving a site into a search-only group counts as loosening", () => {
   const n = clone(s);
   n.groups.find((g) => g.id === "video")!.sites = ["tiktok.com", "youtube.com"];
   assert.ok(loosenings(s, n).some((c) => c.includes('"youtube.com" moves')), loosenings(s, n).join("; "));
+});
+
+test("YouTube can't open more of itself in new tabs; links out of it can", () => {
+  const s = DEFAULT_SETTINGS;
+  const feed = "https://www.youtube.com/";
+  assert.equal(opensSecondTab(feed, "https://www.youtube.com/watch?v=abc", s)?.id, "video");
+  assert.equal(opensSecondTab("https://www.youtube.com/results?search_query=x", "https://www.youtube.com/shorts/abc", s)?.id, "video");
+  assert.equal(opensSecondTab("https://m.youtube.com/watch?v=a", "https://www.youtube.com/watch?v=b", s)?.id, "video");
+  assert.equal(opensSecondTab(feed, "https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.org", s), null, "a description link");
+  assert.equal(opensSecondTab(feed, "https://example.org/", s), null);
+  assert.equal(opensSecondTab(feed, "https://www.tiktok.com/@a", s), null, "TikTok shares the group but not the rule");
+  assert.equal(opensSecondTab(feed, "about:blank", s), null);
+  assert.equal(opensSecondTab("https://www.reddit.com/", "https://www.reddit.com/r/a/comments/b/c/", s), null, "Reddit isn't limited to one tab");
+  assert.equal(opensSecondTab("https://example.org/", "https://www.youtube.com/watch?v=abc", s), null, "a video linked from elsewhere");
+  const off = clone(DEFAULT_SETTINGS);
+  off.groups.find((g) => g.id === "video")!.searchOnly = false;
+  assert.equal(opensSecondTab(feed, "https://www.youtube.com/watch?v=abc", off), null, "with Search off, time's up closes every tab anyway");
+  off.groups.find((g) => g.id === "video")!.enabled = false;
+  assert.equal(opensSecondTab(feed, "https://www.youtube.com/watch?v=abc", off), null);
 });
