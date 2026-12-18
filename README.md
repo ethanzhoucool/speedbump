@@ -18,7 +18,7 @@ npm run build
 
 ## How it works
 
-- **Sessions.** By default X, Instagram and Facebook get 3 sessions of 15 min a day (45 min total), Reddit gets 15 min a day, and YouTube and TikTok share 30 min a day, as one session. Every group has a 15 min cooldown between sessions.
+- **Sessions.** By default X, Instagram and Facebook get 3 sessions of 15 min a day (45 min total), Reddit gets 15 min a day, and YouTube and TikTok share 2 sessions of 15 min a day (30 min total). Every group has a 15 min cooldown between sessions.
 - **The pause.** Groups with "Ask first" show a screen with a breathing timer. Closing the tab takes one click. "Continue" unlocks after 5 seconds, plus 5 more for every session that day that used all its time, up to 30. Backing out or ending a session early doesn't add to it.
 - **No picking a length.** A session is always the group's full length, or what's left of the day if that's less. There's no choosing a shorter one to bargain with.
 - **Intent.** Before a session you can type what you're there for. It stays in a small timer in the corner of the page, which counts in whole minutes so it doesn't tick at you. The × hides it until your next session. The minutes left stay on Speedbump's toolbar icon, and you can still end the session from the popup.

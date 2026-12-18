@@ -172,7 +172,7 @@ export interface Summary {
 
 // A starting point anyone can edit. Settings are stored in chrome.storage after the first run.
 export const DEFAULT_SETTINGS: Settings = {
-  version: 6,
+  version: 7,
   resetHour: 0,
   basePauseSec: 5,
   pauseStepSec: 5,
@@ -186,7 +186,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: "instagram", name: "Instagram", sites: ["instagram.com"], confirm: true, sessionMin: 15, dailyMin: 45, cooldownMin: 15, enabled: true },
     { id: "facebook", name: "Facebook", sites: ["facebook.com"], confirm: true, sessionMin: 15, dailyMin: 45, cooldownMin: 15, enabled: true },
     { id: "reddit", name: "Reddit", sites: ["reddit.com"], confirm: true, sessionMin: 15, dailyMin: 15, cooldownMin: 15, enabled: true, searchOnly: true },
-    { id: "video", name: "YouTube and TikTok", sites: ["youtube.com", "tiktok.com"], confirm: false, sessionMin: 30, dailyMin: 30, cooldownMin: 15, enabled: true, searchOnly: true },
+    { id: "video", name: "YouTube and TikTok", sites: ["youtube.com", "tiktok.com"], confirm: false, sessionMin: 15, dailyMin: 30, cooldownMin: 15, enabled: true, searchOnly: true },
   ],
 };
 
@@ -217,19 +217,20 @@ export function upgradeToV3(settings: Settings): void {
 }
 
 // Version 4 kept YouTube search only until a session is asked for, and cut the full site to 30 minutes a day.
-// Version 5 cut that to 15, and version 6 puts it back to 30, as one session. Only limits that version 5 set go
-// up; anything tighter stays, and anything older comes down to 30. Whatever shares YouTube's group (TikTok, by
-// default) gets the same.
+// Version 5 cut that to 15, version 6 put it back to 30, and version 7 splits it into two 15 minute sessions. Only
+// the daily limit version 5 set goes up; anything tighter stays, and anything looser comes down. Whatever shares
+// YouTube's group (TikTok, by default) gets the same.
 export const YOUTUBE_DAILY_MIN = 30;
+export const YOUTUBE_SESSION_MIN = 15;
 
-export function upgradeToV6(settings: Settings): void {
+export function upgradeToV7(settings: Settings): void {
   for (const g of settings.groups) {
     if (!g.sites.some((s) => onDomain(s, "youtube.com"))) continue;
-    if (settings.version === 5 && g.dailyMin === 15 && g.sessionMin === 15) g.dailyMin = g.sessionMin = YOUTUBE_DAILY_MIN;
+    if (settings.version === 5 && g.dailyMin === 15 && g.sessionMin === 15) g.dailyMin = YOUTUBE_DAILY_MIN;
     g.dailyMin = Math.min(g.dailyMin, YOUTUBE_DAILY_MIN);
-    g.sessionMin = Math.min(g.sessionMin, g.dailyMin);
+    g.sessionMin = Math.min(g.sessionMin, g.dailyMin, YOUTUBE_SESSION_MIN);
   }
-  settings.version = 6;
+  settings.version = 7;
 }
 
 const formatDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
