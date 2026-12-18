@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_SETTINGS as S, MIN, matchGroup, isAllowed, freshGroupState, status, startSession, endSession,
+  DEFAULT_SETTINGS as S, MIN, matchGroup, isAllowed, freshGroupState, status, startSession, endSession, refundMs,
   remainingMs, sessionsLeft, pauseSeconds, sessionLength, emptyState, gs, rollover, loosenings,
   canBorrow, borrow, requestChange, pendingStatus, HOUR, normalize, cooldownUntil,
   makeAgentProblem, agentAnswer, checkAgentAnswer, agentText, agentPassUrl, inTabGroup,
@@ -50,12 +50,42 @@ test("three 15 min sessions with a cooldown between each", () => {
   assert.equal(g.sessions, 3);
 });
 
-test("ending early refunds the unused minutes but still cools down", () => {
+test("ending early gives back half in the first half, and nothing after it", () => {
+  const left = (min: number) => {
+    const g = freshGroupState();
+    startSession(x, g, T0, 15);
+    endSession(x, g, T0 + min * MIN);
+    assert.equal(g.cooldownFrom, T0 + Math.min(min, 15) * MIN, "it still cools down");
+    return remainingMs(x, g, T0 + min * MIN) / MIN;
+  };
+  assert.equal(left(0), 37.5, "even right away");
+  assert.equal(left(4), 37.5);
+  assert.equal(left(7.5), 37.5, "exactly half");
+  assert.equal(left(7.6), 30);
+  assert.equal(left(14), 30);
+  assert.equal(left(15), 30);
+  assert.equal(left(60), 30, "never more than the session");
+});
+
+test("halves are of the session that ran, not the group's usual length", () => {
   const g = freshGroupState();
+  g.usedMs = 41 * MIN; // 4 min left today
   startSession(x, g, T0, 15);
-  endSession(x, g, T0 + 4 * MIN);
-  assert.equal(remainingMs(x, g, T0 + 4 * MIN), 41 * MIN);
-  assert.equal(status(x, g, T0 + 10 * MIN), "cooldown");
+  assert.equal(refundMs(g.session!, T0 + 2 * MIN), 2 * MIN);
+  assert.equal(refundMs(g.session!, T0 + 3 * MIN), 0);
+  endSession(x, g, T0 + MIN);
+  assert.equal(remainingMs(x, g, T0 + MIN), 2 * MIN);
+});
+
+test("ending early over and over runs the day out", () => {
+  const g = freshGroupState();
+  let t = T0, sessions = 0;
+  while (startSession(x, g, t, 15)) {
+    endSession(x, g, t + 10_000);
+    t += 20 * MIN;
+    assert.ok(++sessions < 20);
+  }
+  assert.equal(status(x, g, t), "exhausted");
 });
 
 test("session is capped by session length and remaining budget", () => {
@@ -185,25 +215,25 @@ test("nuclear mode keeps its length inside the limits", () => {
   assert.equal(at(Number.NaN), NUCLEAR.defaultMin);
 });
 
-test("nuclear mode ends running sessions and refunds what's left", () => {
+test("nuclear mode ends running sessions in halves, like End", () => {
   const st = emptyState(T0, S);
   const g = gs(st, "x");
   startSession(x, g, T0, 15);
   g.session!.lastSeen = T0 + 5 * MIN;
   startNuclear(st, S, T0 + 5 * MIN, 30);
   assert.equal(g.session, null);
-  assert.equal(remainingMs(x, g, T0 + 5 * MIN), 40 * MIN);
+  assert.equal(remainingMs(x, g, T0 + 5 * MIN), 37.5 * MIN);
   assert.equal(g.fullSessions, 0, "being cut off doesn't lengthen the next pause");
 });
 
-test("nuclear mode charges a session left behind only up to when it was last seen", () => {
+test("nuclear mode judges a session left behind by when it was last seen", () => {
   const st = emptyState(T0, S);
   const g = gs(st, "x");
   startSession(x, g, T0, 15);
   g.session!.lastSeen = T0 + 3 * MIN;
   startNuclear(st, S, T0 + 10 * MIN, 30);
   assert.equal(g.session, null);
-  assert.equal(g.usedMs, 3 * MIN);
+  assert.equal(g.usedMs, 7.5 * MIN, "left in the first half, though nuclear mode came in the second");
 });
 
 test("nuclear mode survives a new day and old saved state starts with it off", () => {

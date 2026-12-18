@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_SETTINGS as S, MIN, HOUR, freshGroupState, status, startSession, endSession, remainingMs, sessionsLeft, sessionLength, canBorrow,
+  DEFAULT_SETTINGS as S, MIN, HOUR, freshGroupState, status, startSession, remainingMs, sessionsLeft, sessionLength, canBorrow,
 } from "../src/core.ts";
 
 const x = S.groups.find((g) => g.id === "x")!;
@@ -10,10 +10,7 @@ const T0 = new Date(2026, 9, 28, 10, 0).getTime();
 
 test("less than a minute left counts as done for the day", () => {
   const g = freshGroupState();
-  // Three sessions, the last one ended 20 s early. The cooldown is long over.
-  startSession(x, g, T0, 15); endSession(x, g, T0 + 15 * MIN);
-  startSession(x, g, T0 + 1 * HOUR, 15); endSession(x, g, T0 + 1 * HOUR + 15 * MIN);
-  startSession(x, g, T0 + 2 * HOUR, 15); endSession(x, g, T0 + 2 * HOUR + 15 * MIN - 20_000);
+  g.usedMs = 45 * MIN - 20_000;
   const now = T0 + 3 * HOUR;
   assert.equal(remainingMs(x, g, now), 0);
   assert.equal(status(x, g, now), "exhausted");

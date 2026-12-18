@@ -1,11 +1,11 @@
 import {
   DEFAULT_SETTINGS, CHALLENGE, MIN, matchGroup, emptyState, gs, rollover, status, startSession, endSession,
   tabsWithoutSession,
-  remainingMs, usedMs, sessionsLeft, pauseSeconds, sessionLength, nextResetAt, loosenings,
+  remainingMs, usedMs, refundMs, sessionsLeft, pauseSeconds, sessionLength, nextResetAt, loosenings,
   clampSession,
   BORROW, BORROW_PHRASE, canBorrow, borrow, budgetMs, requestChange, pendingStatus, normalize, cooldownUntil,
   AGENT, makeAgentProblem, agentText, checkAgentAnswer, agentPassUrl, inTabGroup, nuclearOn, startNuclear, nuclearCloses, pageCategory,
-  settle, searchRoute, opensSecondTab, upgradeToV3, upgradeToV5,
+  settle, searchRoute, opensSecondTab, upgradeToV3, upgradeToV6,
 } from "./core.ts";
 import type { AgentProblem, GateInfo, Group, GroupState, Pending, PendingView, Settings, State, Summary, SummaryRow } from "./core.ts";
 import type { Message, Replies } from "./messages.ts";
@@ -74,8 +74,8 @@ async function migrate() {
     upgradeToV3(settings);
     await chrome.storage.local.set({ settings });
   }
-  if (settings.version < 5) {
-    upgradeToV5(settings);
+  if (settings.version < 6) {
+    upgradeToV6(settings);
     await chrome.storage.local.set({ settings });
   }
 }
@@ -468,9 +468,14 @@ async function handle(msg: Message, sender: chrome.runtime.MessageSender): Promi
       if (!match) return null;
       return withState((_s, st) => {
         const g = gs(st, match.id);
-        return g.session ? { groupId: match.id, name: match.name, end: g.session.end, intent: g.session.intent } : null;
+        const s = g.session;
+        return s && !s.pillHidden ? { groupId: match.id, end: s.end, halfway: s.start + refundMs(s, s.start), intent: s.intent } : null;
       });
     }
+    // Kept on the session, so it goes from every tab and page at once.
+    case "hidePill":
+      if (group) await withState((_s, st) => { const s = gs(st, group.id).session; if (s) s.pillHidden = true; });
+      return { ok: true };
     case "summary":
       return withState(async (_s, st, now): Promise<Summary> => ({
         now, rows: rows(settings, st, now), history: st.history, day: st.day, debt: st.debt,

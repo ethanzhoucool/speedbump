@@ -7,6 +7,7 @@ export type Message =
   | { type: "dismiss"; groupId: string; replacementUrl?: string }
   | { type: "end"; groupId: string }
   | { type: "pill" }
+  | { type: "hidePill"; groupId: string }
   | { type: "summary" }
   | { type: "saveSettings"; settings: Settings; challenge?: string }
   | { type: "cancelPending" }
@@ -21,7 +22,8 @@ export type Message =
   | { type: "videoEnded"; groupId: string }
   | { type: "videoCategory"; id: string };
 
-export interface PillInfo { groupId: string; name: string; end: number; intent: string }
+// `halfway` is the last moment when ending the session gives half of it back (see refundMs in core.ts).
+export interface PillInfo { groupId: string; end: number; halfway: number; intent: string }
 
 // strip.ts is a classic content script and keeps its own copy of this shape.
 // `until` is when the full site is back, or 0 if it's ready now. `left` is how much of the full site is left
@@ -39,6 +41,7 @@ export interface Replies {
   dismiss: unknown;
   end: Ok;
   pill: PillInfo | null;
+  hidePill: Ok;
   summary: Summary;
   saveSettings: { ok: true } | { needsChallenge: string[] } | { pending: PendingView };
   cancelPending: Ok;

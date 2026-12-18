@@ -72,6 +72,8 @@ export interface Session {
   lastSeen: number;
   intent: string;
   borrowed?: boolean;
+  // The timer on the page was closed. It's back with the next session.
+  pillHidden?: boolean;
 }
 
 export interface GroupState {
@@ -170,7 +172,7 @@ export interface Summary {
 
 // A starting point anyone can edit. Settings are stored in chrome.storage after the first run.
 export const DEFAULT_SETTINGS: Settings = {
-  version: 5,
+  version: 6,
   resetHour: 0,
   basePauseSec: 5,
   pauseStepSec: 5,
@@ -184,7 +186,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: "instagram", name: "Instagram", sites: ["instagram.com"], confirm: true, sessionMin: 15, dailyMin: 45, cooldownMin: 15, enabled: true },
     { id: "facebook", name: "Facebook", sites: ["facebook.com"], confirm: true, sessionMin: 15, dailyMin: 45, cooldownMin: 15, enabled: true },
     { id: "reddit", name: "Reddit", sites: ["reddit.com"], confirm: true, sessionMin: 15, dailyMin: 15, cooldownMin: 15, enabled: true, searchOnly: true },
-    { id: "video", name: "YouTube and TikTok", sites: ["youtube.com", "tiktok.com"], confirm: false, sessionMin: 15, dailyMin: 15, cooldownMin: 15, enabled: true, searchOnly: true },
+    { id: "video", name: "YouTube and TikTok", sites: ["youtube.com", "tiktok.com"], confirm: false, sessionMin: 30, dailyMin: 30, cooldownMin: 15, enabled: true, searchOnly: true },
   ],
 };
 
@@ -214,18 +216,20 @@ export function upgradeToV3(settings: Settings): void {
   settings.version = 3;
 }
 
-// Versions 4 and 5 keep YouTube search only until a session is asked for, and cut the full site to 30, then 15
-// minutes a day. It only lowers limits, so it needs no lock, and it does the same from either version. Whatever
-// shares YouTube's group (TikTok, by default) gets the same.
-export const YOUTUBE_DAILY_MIN = 15;
+// Version 4 kept YouTube search only until a session is asked for, and cut the full site to 30 minutes a day.
+// Version 5 cut that to 15, and version 6 puts it back to 30, as one session. Only limits that version 5 set go
+// up; anything tighter stays, and anything older comes down to 30. Whatever shares YouTube's group (TikTok, by
+// default) gets the same.
+export const YOUTUBE_DAILY_MIN = 30;
 
-export function upgradeToV5(settings: Settings): void {
+export function upgradeToV6(settings: Settings): void {
   for (const g of settings.groups) {
     if (!g.sites.some((s) => onDomain(s, "youtube.com"))) continue;
+    if (settings.version === 5 && g.dailyMin === 15 && g.sessionMin === 15) g.dailyMin = g.sessionMin = YOUTUBE_DAILY_MIN;
     g.dailyMin = Math.min(g.dailyMin, YOUTUBE_DAILY_MIN);
     g.sessionMin = Math.min(g.sessionMin, g.dailyMin);
   }
-  settings.version = 5;
+  settings.version = 6;
 }
 
 const formatDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -427,7 +431,7 @@ export function budgetMs(group: Group, g: GroupState): number {
   return Math.max(0, group.dailyMin * MIN + (g.extraMs || 0) - (g.penaltyMs || 0));
 }
 
-// Session lengths are whole minutes, so less than one left (say, after ending a session a few seconds
+// Session lengths are whole minutes, so less than one left (say, after ending a few short sessions
 // early) can't start anything and counts as none. Otherwise the gate offers a session with no length.
 export function remainingMs(group: Group, g: GroupState, now: number): number {
   const left = budgetMs(group, g) - usedMs(g, now);
@@ -472,11 +476,19 @@ export function startSession(group: Group, g: GroupState, now: number, minutes: 
   return true;
 }
 
-// Ends a session early or on expiry. Unused minutes go back to the daily pool; the cooldown still applies.
+// What goes back into the day's budget if a session stops at `stop`. Time is spent in halves: stopping in the
+// first half gives half the session back, and after that nothing does. Giving back the exact minutes made a
+// session free to dip into, leave and start again.
+export function refundMs(s: Pick<Session, "start" | "end">, stop: number): number {
+  const half = Math.floor((s.end - s.start) / 2);
+  return stop - s.start <= half ? half : 0;
+}
+
+// Ends a session early or on expiry. Either way the cooldown starts.
 export function endSession(group: Group, g: GroupState, now: number): boolean {
   if (!g.session) return false;
   const stop = Math.min(now, g.session.end);
-  g.usedMs += Math.max(0, stop - g.session.start);
+  g.usedMs += g.session.end - g.session.start - refundMs(g.session, stop);
   if (stop >= g.session.end) g.fullSessions += 1;
   g.session = null;
   g.cooldownFrom = stop;
@@ -540,8 +552,9 @@ export function pageCategory(html: string, videoId: string): string | null {
   return meta ? meta[1].replace(/&amp;/g, "&") : null;
 }
 
-// Running sessions end the usual way, so unused minutes go back and one left behind is only charged up to
-// when it was last seen. Starting again can only push the end out.
+// Running sessions end the usual way, in halves, and one left behind is judged by when it was last seen. If
+// nuclear mode gave back more than End does, a minute of it would be the way around that. Starting again can
+// only push the end out.
 export function startNuclear(state: State, settings: Settings, now: number, minutes: number): number {
   const min = Math.min(NUCLEAR.maxMin, Math.max(1, Math.round(minutes) || NUCLEAR.defaultMin));
   state.nuclearUntil = Math.max(state.nuclearUntil, now + min * MIN);

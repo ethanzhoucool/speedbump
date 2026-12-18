@@ -1,7 +1,7 @@
 // Run with: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SETTINGS, loosenings, matchGroup, nuclearCloses, opensSecondTab, pageCategory, searchRoute, upgradeToV3, upgradeToV5 } from "../src/core.ts";
+import { DEFAULT_SETTINGS, loosenings, matchGroup, nuclearCloses, opensSecondTab, pageCategory, searchRoute, upgradeToV3, upgradeToV6 } from "../src/core.ts";
 import type { Group, Settings } from "../src/core.ts";
 
 const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o));
@@ -110,40 +110,39 @@ test("the upgrades move a stock install onto the new rules", () => {
   const s = v2();
   upgradeToV3(s);
   assert.equal(s.version, 3);
-  upgradeToV5(s);
-  assert.equal(s.version, 5);
+  upgradeToV6(s);
+  assert.equal(s.version, 6);
   assert.deepEqual(s.groups, DEFAULT_SETTINGS.groups, "ends up the same as a fresh install");
 });
 
-test("version 5 gives YouTube's group 15 minutes a day, and only ever lowers it", () => {
+test("an install from before version 4 comes down to 30 minutes of YouTube a day", () => {
   const s = v2();
   upgradeToV3(s);
   const yt = s.groups.find((g) => g.id === "video")!;
-  upgradeToV5(s);
-  assert.equal(yt.dailyMin, 15);
-  assert.equal(yt.sessionMin, 15, "a session can't be longer than the day");
-  assert.equal(matchGroup("https://www.tiktok.com/", s)?.dailyMin, 15, "TikTok shares the group");
+  yt.sessionMin = 45;
+  upgradeToV6(s);
+  assert.equal(yt.dailyMin, 30);
+  assert.equal(yt.sessionMin, 30, "a session can't be longer than the day");
+  assert.equal(matchGroup("https://www.tiktok.com/", s)?.dailyMin, 30, "TikTok shares the group");
   assert.equal(s.groups.find((g) => g.id === "x")!.dailyMin, 45, "other groups keep theirs");
-  const t = v2();
-  upgradeToV3(t);
-  const tight = t.groups.find((g) => g.id === "video")!;
-  tight.dailyMin = 10;
-  tight.sessionMin = 5;
-  upgradeToV5(t);
-  assert.equal(tight.dailyMin, 10);
-  assert.equal(tight.sessionMin, 5);
 });
 
-test("an install already on version 4, with 30 minutes, drops to 15", () => {
-  const s = clone(DEFAULT_SETTINGS);
-  s.version = 4;
-  const yt = s.groups.find((g) => g.id === "video")!;
-  yt.dailyMin = 30;
-  yt.sessionMin = 30;
-  upgradeToV5(s);
-  assert.equal(s.version, 5);
-  assert.equal(yt.dailyMin, 15);
-  assert.equal(yt.sessionMin, 15);
+test("version 6 gives YouTube back the 30 minutes version 5 cut to 15, and leaves tighter limits alone", () => {
+  const upgraded = (version: number, dailyMin: number, sessionMin: number) => {
+    const s = clone(DEFAULT_SETTINGS);
+    s.version = version;
+    Object.assign(s.groups.find((g) => g.id === "video")!, { dailyMin, sessionMin });
+    upgradeToV6(s);
+    assert.equal(s.version, 6);
+    assert.equal(s.groups.find((g) => g.id === "reddit")!.dailyMin, 15, "Reddit stays at 15");
+    const yt = s.groups.find((g) => g.id === "video")!;
+    return [yt.dailyMin, yt.sessionMin];
+  };
+  assert.deepEqual(upgraded(5, 15, 15), [30, 30]);
+  assert.deepEqual(upgraded(5, 10, 5), [10, 5]);
+  assert.deepEqual(upgraded(5, 15, 5), [15, 5], "not what version 5 set, so someone chose it");
+  assert.deepEqual(upgraded(4, 30, 30), [30, 30]);
+  assert.deepEqual(upgraded(4, 15, 15), [15, 15], "15 was their own choice back then");
 });
 
 test("YouTube stays search only until a session is asked for; Reddit doesn't", () => {

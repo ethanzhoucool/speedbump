@@ -128,7 +128,7 @@ function renderSetup(info: GateInfo, afterPause = false) {
     ${sitePill()}
     <div>
       <h1>${afterPause ? "Okay. Keep it short." : `Start a ${esc(info.group.name)} session`}</h1>
-      <p class="lede">It's ${info.minutes} min. It ends when time's up, when you end it, or after 2 minutes away from the site. Then a ${info.group.cooldownMin} min cooldown.</p>
+      <p class="lede">It's ${info.minutes} min. It ends when time's up, when you end it, or after 2 minutes away from the site. Stop in the first half and you get half of it back. After that, none. Then a ${info.group.cooldownMin} min cooldown.</p>
     </div>
     <div class="setup">
       <div>

@@ -14,11 +14,11 @@ test("a session left behind while the laptop slept ends when it was last seen", 
   const wake = T0 + HOUR;
   assert.equal(settle(x, g, wake, GRACE), "abandoned");
   assert.equal(g.session, null);
-  assert.equal(g.usedMs, 2 * MIN, "only the time actually there is charged");
+  assert.equal(g.usedMs, 7.5 * MIN, "left in the first half, so half is charged");
   assert.equal(g.fullSessions, 0, "and it doesn't lengthen the next pause");
   assert.equal(g.cooldownFrom, T0 + 2 * MIN);
   assert.equal(status(x, g, wake), "ready");
-  assert.equal(remainingMs(x, g, wake), 43 * MIN);
+  assert.equal(remainingMs(x, g, wake), 37.5 * MIN);
 });
 
 test("a session watched to the end still counts in full", () => {
@@ -54,7 +54,7 @@ test("away from the site for longer than the grace period ends it early, as befo
   g.session!.lastSeen = T0 + 3 * MIN;
   assert.equal(settle(x, g, T0 + 3 * MIN + GRACE, GRACE), null, "exactly the grace period is still fine");
   assert.equal(settle(x, g, T0 + 3 * MIN + GRACE + 1000, GRACE), "abandoned");
-  assert.equal(g.usedMs, 3 * MIN);
+  assert.equal(g.usedMs, 7.5 * MIN, "charged like clicking End");
 });
 
 test("a session that ran out before the worker noticed still starts its cooldown", () => {

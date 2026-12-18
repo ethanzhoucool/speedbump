@@ -1,4 +1,4 @@
-import { MIN, NUCLEAR } from "./core.ts";
+import { MIN, NUCLEAR, refundMs } from "./core.ts";
 import type { Summary, SummaryRow } from "./core.ts";
 import { send } from "./messages.ts";
 import { $, esc, favicon } from "./dom.ts";
@@ -95,6 +95,7 @@ function render(data: Summary) {
   list.innerHTML = rows.map((r) => {
     // usedMs was measured at data.now; a live session keeps adding to it.
     const used = r.usedMs + (r.session ? Math.max(0, Math.min(now, r.session.end) - Math.max(r.session.start, data.now)) : 0);
+    const back = r.session ? refundMs(r.session, now) : 0;
     const budget = r.budgetMs;
     const pct = budget ? Math.min(100, (used / budget) * 100) : 100;
     const [label, cls] = stateText(r, now);
@@ -112,7 +113,7 @@ function render(data: Summary) {
       <div class="meter ${pct >= 100 ? "full" : ""}"><span style="width:${pct}%"></span></div>
       <div class="row">
         <span class="sub num">${dots}${Math.round(used / MIN)} of ${Math.round(budget / MIN)} min${r.penaltyMs ? ` <span class="debt">(−${Math.round(r.penaltyMs / MIN)} min, borrowed yesterday)</span>` : ""}${r.session?.intent ? ` · ${esc(r.session.intent)}` : ""}</span>
-        ${r.status === "active" ? `<button class="btn btn-ghost btn-small" data-end="${esc(r.group.id)}">End now</button>` : ""}
+        ${r.status === "active" ? `<button class="btn btn-ghost btn-small" data-end="${esc(r.group.id)}" title="${back ? `You get ${Math.round(back / MIN * 10) / 10} min back` : "You're past halfway, so no time comes back"}">End now</button>` : ""}
       </div>
     </li>`;
   }).join("");
